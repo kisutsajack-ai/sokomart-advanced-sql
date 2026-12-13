@@ -26,10 +26,11 @@ WHERE c.county='Kisumu' AND o.order_status='completed'
 AND o.order_date >= '2026-09-01' AND o.order_date < '2026-10-01'
 GROUP BY c.customer_id,c.first_name,c.last_name ORDER BY revenue DESC) result;
 /* Fill from YOUR DBeaver plan, not from someone else's machine:
- top_node | join_methods_used | scan_on_orders | scan_on_customers |
- estimated_vs_actual_rows_orders | planning_ms | execution_ms | result_rows
- PENDING LOCAL PLAN CAPTURE
-*/
+ | top_node | join_methods_used | scan_on_orders    | scan_on_customers | estimated_vs_actual_rows_orders | planning_ms | execution_ms | result_rows |
+ | Sort     | Nested Loop,      | Index Scan (using |Bitmap Heap Scan + |  2058 estimated vs 2061 actual  |    0.610    |    1.321     |      91     |
+ |          |  Hash Join        | idx_orders_order_ |Bitmap Index Scan  |                                 |             |              |             |
+ |          |                   | date)             |(using idx_customers_county)|                        |             |              |             |
+ */
 
 
 -- Q22. Prove the indexes help
@@ -70,14 +71,17 @@ EXPLAIN ANALYZE SELECT order_id,order_date,total_amount FROM sokomart.orders
 WHERE order_status='pending' AND order_date < '2026-10-25';
 SELECT pg_size_pretty(pg_relation_size('sokomart.idx_orders_pending_date')) AS partial_index_size,
  pg_size_pretty(pg_relation_size('sokomart.idx_orders_order_date')) AS full_index_size;
-/* Fill from your seven plans; do not claim improvement if timings do not show it.
- query | scan_before | execution_ms_before | scan_after | execution_ms_after | rows
- customer_408 | PENDING | PENDING | PENDING | PENDING | PENDING
- payment_25000 | PENDING | PENDING | PENDING | PENDING | PENDING
- product_71 | PENDING | PENDING | PENDING | PENDING | PENDING
- If interrupted after dropping indexes, rerun your original 05_indexes.sql.
- For final Q22(a/b) evidence, run the DROP block
- in your original 05_indexes.sql and rerun that file at the marked restore point.
+/*
+
+| query | scan_before | execution_ms_before | scan_after | execution_ms_after | rows |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| orders (customer_id = 408) | Seq Scan | 2.789 | Bitmap Heap Scan + Bitmap Index Scan (idx_orders_customer_date) | 0.131 | 11 |
+| payments (order_id = 25000) | Seq Scan | 3.636 | Index Scan (idx_payments_order_id) | 0.124 | 1 |
+| order_items (product_id = 71) | Seq Scan | 8.127 | Bitmap Heap Scan + Bitmap Index Scan (idx_order_items_product_id) | 0.599 | 358 |
+
+Partial Index (Part c):
+- Plan: Index Scan using idx_orders_pending_date on orders (0.158 ms, 203 rows)
+- partial_index_size: 32 kB | full_index_size: 1112 kB (partial index is ~97% smaller)
 */
 
 
@@ -92,6 +96,7 @@ UPDATE sokomart.products SET unit_price=ROUND(unit_price*0.90,2) WHERE category=
 SELECT ROUND(AVG(unit_price),2) AS beauty_average_inside FROM sokomart.products WHERE category='Beauty';
 ROLLBACK;
 SELECT ROUND(AVG(unit_price),2) AS beauty_average_after FROM sokomart.products WHERE category='Beauty';
+
 SELECT product_id,stock_quantity FROM sokomart.products WHERE product_id IN (59,166) ORDER BY product_id;
 BEGIN;
 WITH changed AS (
@@ -132,19 +137,23 @@ WITH copies AS (
 )
 SELECT COUNT(*) FILTER(WHERE copies>1) AS duplicated_payments,
  COALESCE(SUM(copies-1),0) AS extra_rows_to_delete,MAX(copies) AS max_copies FROM copies;
+
 WITH numbered AS (
  SELECT *,ROW_NUMBER() OVER(PARTITION BY payment_id,order_id,payment_date,payment_method,amount,payment_status,transaction_reference
  ORDER BY loaded_at,staging_id) AS copy_no FROM sokomart.payment_staging
 )
 SELECT staging_id,payment_id,transaction_reference,amount,source_file,loaded_at,copy_no
 FROM numbered WHERE copy_no>1 ORDER BY loaded_at,staging_id LIMIT 10;
+
 SELECT COUNT(*) AS staging_rows_before,COUNT(DISTINCT payment_id) AS distinct_payments_before FROM sokomart.payment_staging;
+
 BEGIN;
 WITH numbered AS (
  SELECT *,ROW_NUMBER() OVER(PARTITION BY payment_id,order_id,payment_date,payment_method,amount,payment_status,transaction_reference
  ORDER BY loaded_at,staging_id) AS copy_no FROM sokomart.payment_staging
 )
 DELETE FROM sokomart.payment_staging s USING numbered n WHERE s.staging_id=n.staging_id AND n.copy_no>1;
+
 SELECT COUNT(*) AS staging_rows_after,COUNT(DISTINCT payment_id) AS distinct_payments_after,
  SUM(amount) AS staged_amount_after,
  (SELECT SUM(p.amount) FROM sokomart.payments p WHERE EXISTS
@@ -192,6 +201,7 @@ SELECT c.customer_id,c.first_name||' '||c.last_name AS full_name,c.county,
  TO_CHAR(r.streak_end_month,'YYYY-MM') AS streak_end_month,r.streak_length
 FROM ranked r JOIN sokomart.customers c USING(customer_id) WHERE r.rn=1
 ORDER BY streak_length DESC,c.customer_id LIMIT 10;
+
 WITH customer_months AS (
  SELECT DISTINCT customer_id,DATE_TRUNC('month',order_date)::date AS month FROM sokomart.orders WHERE order_status='completed'
 ), islands AS (
