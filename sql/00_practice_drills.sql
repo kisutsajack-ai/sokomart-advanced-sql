@@ -89,7 +89,7 @@ where c.county = 'Kisumu'
           else 'at/below average'
        end as vs_average
   from monthly_orders m
-  cross join stats s as
+  cross join stats s
   order by m.month;
   
  
