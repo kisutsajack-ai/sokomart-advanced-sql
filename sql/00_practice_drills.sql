@@ -27,6 +27,8 @@ join customers c using(customer_id)
 where c.county = 'Kisumu'
       and order_id in (select order_id from payments where payment_status = 'failed');
 
+-- or
+
 select COUNT(*) AS kisumu_customers_with_failed_payment
 from sokomart.customers c
 where c.county = 'Kisumu'
