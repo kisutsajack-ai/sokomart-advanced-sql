@@ -133,7 +133,7 @@ select p.product_id, p.product_name, p.category, p.product_status, p.stock_quant
 from products p 
 left join order_items oi using(product_id)
 where oi.product_id is null
-order by p.category, p.product_name
+order by p.category, p.product_name;
 
 -- or
 
