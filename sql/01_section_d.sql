@@ -22,8 +22,10 @@ SELECT c.customer_id,c.first_name||' '||c.last_name AS full_name,c.county,c.regi
  COALESCE(s.avg_order_value,0) AS avg_order_value,s.first_order_date,s.last_order_date,
  DATE '2026-10-31'-s.last_order_date::date AS days_since_last_order
 FROM sokomart.customers c LEFT JOIN spending s USING(customer_id);
+
 SELECT * FROM sokomart.v_customer_purchase_summary WHERE county='Kiambu'
 ORDER BY lifetime_spent DESC,customer_id LIMIT 10;
+
 SELECT COUNT(*) AS view_rows,COUNT(*) FILTER(WHERE completed_orders=0) AS customers_without_completed_orders
 FROM sokomart.v_customer_purchase_summary;
 
@@ -35,7 +37,9 @@ SELECT DATE_TRUNC('month',o.order_date)::date AS sales_month,p.category,
  SUM(i.line_total-i.quantity*p.cost_price) AS gross_profit
 FROM sokomart.orders o JOIN sokomart.order_items i USING(order_id) JOIN sokomart.products p USING(product_id)
 WHERE o.order_status='completed' GROUP BY DATE_TRUNC('month',o.order_date)::date,p.category;
+
 CREATE UNIQUE INDEX idx_mv_monthly_category ON sokomart.mv_monthly_category_sales(sales_month,category);
+
 SELECT TO_CHAR(sales_month,'YYYY-MM') AS sales_month,category,orders,units_sold,revenue,gross_profit
 FROM sokomart.mv_monthly_category_sales WHERE sales_month=DATE '2025-12-01' ORDER BY revenue DESC;
 
@@ -58,11 +62,13 @@ BEGIN
  AND o.order_date>=p_start_date AND o.order_date<p_end_date+INTERVAL '1 day';
  RETURN v_spend;
 END; $$;
+
 SELECT sokomart.fn_customer_spend(4000,'2025-01-01','2025-12-31') AS spend_2025,
  sokomart.fn_customer_spend(4000,'2026-01-01','2026-10-31') AS spend_2026,
  sokomart.fn_customer_spend(4000,'2025-01-01','2026-10-31') AS all_time_spend,
  sokomart.fn_customer_spend(4000,'2025-12-01','2025-12-31') AS december_2025,
  sokomart.fn_customer_spend(-1,'2025-01-01','2026-10-31') AS nonexistent_customer;
+
 SELECT customer_id,lifetime_spent,sokomart.fn_customer_spend(customer_id,'2025-01-01','2026-10-31') AS fn_value,
  lifetime_spent=sokomart.fn_customer_spend(customer_id,'2025-01-01','2026-10-31') AS matches
 FROM sokomart.v_customer_purchase_summary WHERE customer_id=4000;
@@ -97,6 +103,7 @@ BEGIN
  INSERT INTO sokomart.audit_logs(table_name,record_id,action,old_data,new_data)
  VALUES('products',p_product_id,'UPDATE',jsonb_build_object('unit_price',v_old),jsonb_build_object('unit_price',v_new));
 END; $$;
+
 SELECT product_id,product_name,unit_price,cost_price FROM sokomart.products WHERE product_id=71;
 CALL sokomart.sp_update_product_price(71,1099.00,'Supplier price increase - Nov 2026');
 SELECT product_id,product_name,unit_price,cost_price FROM sokomart.products WHERE product_id=71;
@@ -151,6 +158,7 @@ BEGIN
  UPDATE sokomart.payments SET payment_status='failed' WHERE order_id=p_order_id AND payment_status<>'successful';
  END IF;
 END; $$;
+
 SELECT o.order_id,o.order_status,p.payment_status FROM sokomart.orders o JOIN sokomart.payments p USING(order_id) WHERE o.order_id=48882;
 CALL sokomart.sp_update_order_status(48882,'completed');
 SELECT o.order_id,o.order_status,p.payment_status FROM sokomart.orders o JOIN sokomart.payments p USING(order_id) WHERE o.order_id=48882;
@@ -180,6 +188,7 @@ CALL sokomart.sp_update_order_status(49961,'completed');
 SELECT setval(pg_get_serial_sequence('sokomart.orders','order_id'),COALESCE(MAX(order_id),1),COUNT(*)>0) FROM sokomart.orders;
 SELECT setval(pg_get_serial_sequence('sokomart.order_items','order_item_id'),COALESCE(MAX(order_item_id),1),COUNT(*)>0) FROM sokomart.order_items;
 SELECT setval(pg_get_serial_sequence('sokomart.payments','payment_id'),COALESCE(MAX(payment_id),1),COUNT(*)>0) FROM sokomart.payments;
+
 CREATE OR REPLACE PROCEDURE sokomart.sp_place_order(
  p_customer_id INTEGER,p_product_ids INTEGER[],p_quantities INTEGER[],p_payment_method VARCHAR,
  INOUT p_order_id INTEGER DEFAULT NULL)
@@ -222,6 +231,7 @@ BEGIN
  INSERT INTO sokomart.payments(order_id,payment_date,payment_method,amount,payment_status,transaction_reference)
  VALUES(p_order_id,CURRENT_TIMESTAMP,p_payment_method,v_items+v_fee,'pending',v_ref);
 END; $$;
+
 SELECT product_id,unit_price,stock_quantity FROM sokomart.products WHERE product_id IN (6,73,82) ORDER BY product_id;
 CALL sokomart.sp_place_order(177,ARRAY[6,73,82],ARRAY[1,2,3],'M-Pesa',NULL);
 -- currval is connection-local; capture immediately after the successful CALL.
