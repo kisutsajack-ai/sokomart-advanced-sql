@@ -26,6 +26,7 @@ SELECT * FROM sokomart.v_customer_purchase_summary WHERE county='Kiambu'
 ORDER BY lifetime_spent DESC,customer_id LIMIT 10;
 SELECT COUNT(*) AS view_rows,COUNT(*) FILTER(WHERE completed_orders=0) AS customers_without_completed_orders
 FROM sokomart.v_customer_purchase_summary;
+
 -- PostgreSQL has no CREATE OR REPLACE MATERIALIZED VIEW. Drop/recreate this derived object.
 DROP MATERIALIZED VIEW IF EXISTS sokomart.mv_monthly_category_sales;
 CREATE MATERIALIZED VIEW sokomart.mv_monthly_category_sales AS
